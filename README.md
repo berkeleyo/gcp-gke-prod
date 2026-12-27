@@ -19,7 +19,7 @@ An enterprise GKE reference implementation for running containerised workloads o
 ### Scope
 - Single or multi‑env (e.g., `dev`, `staging`, `prod`)
 - Stateless microservice sample (HTTP) with optional ingress
-- CI/CD to build, scan, and deploy images to GKE
+- Pull requests validate manifests and build locally; a gated manual workflow deploys to GKE.
 - Observability via Cloud Logging/Monitoring
 
 ---
@@ -53,6 +53,8 @@ An enterprise GKE reference implementation for running containerised workloads o
 │       └── artifact-registry-lifecycle.json
 ├── .github/workflows/
 │   └── ci.yml
+├── tests/
+│   └── test_build_and_push.sh
 └── .gitignore
 ```
 
@@ -77,9 +79,11 @@ An enterprise GKE reference implementation for running containerised workloads o
 
 ```mermaid
 flowchart LR
-  Dev[Developer] -->|git push| CI[CI Pipeline]
-  CI -->|build & scan| AR[(Artifact Registry)]
-  CI -->|kubectl apply| GKE[(GKE Cluster)]
+  Dev[Developer] -->|pull request / main push| CI[CI Validation]
+  CI -->|lint, test, local build, scan| Runner[GitHub Runner]
+  Dispatch[Manual workflow dispatch on main] -->|required environment approval| Deploy[Deployment Job]
+  Deploy -->|WIF, image push| AR[(Artifact Registry)]
+  Deploy -->|kubectl apply| GKE[(GKE Cluster)]
   U[Users] -->|HTTPS| GLB[Cloud Load Balancer]
   GLB --> Ingress[Ingress / Gateway]
   Ingress --> SVC[Service]
@@ -90,7 +94,9 @@ flowchart LR
 
 ---
 
-## Quick Start (safe placeholders)
+## Manual GCP quick start (may incur charges)
+
+> The commands below create GCP resources and may incur charges. They are not run by CI; review cloud costs and cleanup steps before use.
 
 ```bash
 # Authenticate
@@ -124,9 +130,16 @@ bash scripts/40_healthcheck.sh
 ## Quality & Safety
 
 - All files are **redacted** and safe to publish.
-- Secrets must be provided through **Secret Manager** or your CI secrets store.
-- Images are vulnerability‑scanned before deployment.
-- Linting and policy checks are run by CI.
+- Runtime secrets belong in **Secret Manager**; PR and main-push checks use no GCP credentials.
+- CI validates shell scripts, GitHub Actions configuration, Kubernetes manifests, and image build controls.
+- CI builds the image locally, scans it for high and critical vulnerabilities, and scans repository history for secrets.
+- Cloud deployment is disabled by default; validation never pushes images or changes cloud resources.
+
+---
+
+## CI and deployment controls
+
+Pull requests and pushes to `main` run validation without GCP credentials. Deployment is a separate `workflow_dispatch` job restricted to `main`. It requires explicit confirmation, approval by the protected `gcp-production` environment, and the repository variable `GCP_DEPLOYMENT_ENABLED=true`. Keep that variable unset until the environment has required reviewers and scoped Workload Identity Federation configuration. The deployment job uses no service-account key.
 
 ---
 

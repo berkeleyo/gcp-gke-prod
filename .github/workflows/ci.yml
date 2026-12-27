@@ -63,7 +63,9 @@ jobs:
           shellcheck scripts/*.sh tests/*.sh
           bash -n scripts/*.sh tests/*.sh
       - name: Lint workflow and Kubernetes YAML
-        run: yamllint --strict -d '{extends: default, rules: {line-length: {max: 120}}}' .github/workflows/ci.yml k8s/*.yaml
+        run: >-
+          yamllint --strict -d '{extends: default, rules: {line-length: {max: 120}}}'
+          .github/workflows/ci.yml k8s/*.yaml
       - name: Validate GitHub Actions workflow
         run: actionlint .github/workflows/ci.yml
       - name: Validate Kubernetes schemas

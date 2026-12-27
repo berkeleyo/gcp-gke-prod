@@ -1,40 +1,173 @@
+---
 name: ci
 
-on:
+"on":
   push:
-    branches: [ main ]
+    branches:
+      - main
   pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      confirm_production_deployment:
+        description: Confirm that a production deployment is intended
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-lint:
+  validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
-      packages: write
+    env:
+      PROJECT_ID: ci-project
+      REGION: us-central1
+      AR_REPO: apps
+      IMAGE: sample
+      TAG: ${{ github.sha }}
+      IMAGE_REF: us-central1-docker.pkg.dev/ci-project/apps/sample:${{ github.sha }}
+      PUSH_IMAGE: "false"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends shellcheck
+          python3 -m venv "$RUNNER_TEMP/yamllint-env"
+          "$RUNNER_TEMP/yamllint-env/bin/python" -m pip install --disable-pip-version-check yamllint==1.38.0
+          echo "$RUNNER_TEMP/yamllint-env/bin" >> "$GITHUB_PATH"
+
+          curl --fail --location --silent --show-error \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$RUNNER_TEMP/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" \
+            | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+
+          curl --fail --location --silent --show-error \
+            https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz \
+            --output "$RUNNER_TEMP/kubeconform.tar.gz"
+          echo "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  $RUNNER_TEMP/kubeconform.tar.gz" \
+            | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/kubeconform.tar.gz" -C "$RUNNER_TEMP" kubeconform
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Lint and parse shell scripts
+        run: |
+          shellcheck scripts/*.sh tests/*.sh
+          bash -n scripts/*.sh tests/*.sh
+      - name: Lint workflow and Kubernetes YAML
+        run: |
+          yamllint --strict \
+            -d '{extends: default, rules: {line-length: {max: 120}}}' \
+            .github/workflows/ci.yml k8s/*.yaml
+      - name: Validate GitHub Actions workflow
+        run: actionlint .github/workflows/ci.yml
+      - name: Validate Kubernetes schemas
+        run: kubeconform -strict -summary -kubernetes-version 1.32.0 k8s/*.yaml
+      - name: Test build and push controls
+        run: bash tests/test_build_and_push.sh
+      - name: Build container locally without pushing
+        run: bash scripts/20_build_and_push.sh
+      - name: Scan local image dependencies
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE_REF }}
+          format: table
+          exit-code: "1"
+          severity: HIGH,CRITICAL
+          version: v0.77.0
+      - name: Install Gitleaks CLI
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            --output "$RUNNER_TEMP/gitleaks.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" \
+            | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan working tree for secrets
+        run: |
+          mkdir "$RUNNER_TEMP/gitleaks-worktree"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/gitleaks-worktree"
+          "$RUNNER_TEMP/gitleaks" dir "$RUNNER_TEMP/gitleaks-worktree" --redact=100 --no-banner
+      - name: Scan Git history for secrets
+        run: '"$RUNNER_TEMP/gitleaks" git . --redact=100 --no-banner'
+
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirm_production_deployment == true &&
+      vars.GCP_DEPLOYMENT_ENABLED == 'true'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: gcp-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate protected environment configuration
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          GKE_CLUSTER: ${{ vars.GKE_CLUSTER }}
+          GKE_ZONE: ${{ vars.GKE_ZONE }}
+        run: |
+          if [[ -z "$GCP_PROJECT_ID" || -z "$GCP_REGION" || \
+                -z "$GCP_WIF_PROVIDER" || -z "$GCP_SERVICE_ACCOUNT" || \
+                -z "$GKE_CLUSTER" || -z "$GKE_ZONE" ]]; then
+            echo "::error::Configure the gcp-production environment variables and required \
+              reviewers before enabling deployment."
+            exit 1
+          fi
+      - name: Authenticate with Google Cloud through Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
       - name: Set up gcloud
         uses: google-github-actions/setup-gcloud@v2
         with:
-          project_id: ${{ secrets.GCP_PROJECT_ID }}
-          service_account_key: ${{ secrets.GCP_SA_KEY_JSON }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
       - name: Configure Docker auth
-        run: gcloud auth configure-docker ${{ secrets.GCP_REGION }}-docker.pkg.dev --quiet
-      - name: Build & Push
-        run: |
-          export PROJECT_ID=${{ secrets.GCP_PROJECT_ID }}
-          export REGION=${{ secrets.GCP_REGION }}
-          export AR_REPO=apps
-          export IMAGE=sample
-          export TAG=${{ github.sha }}
-          bash scripts/20_build_and_push.sh
-      - name: Deploy (kubectl apply)
         env:
-          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
-          REGION: ${{ secrets.GCP_REGION }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+        run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+      - name: Build and push image
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          REGION: ${{ vars.GCP_REGION }}
+          AR_REPO: apps
+          IMAGE: sample
+          TAG: ${{ github.sha }}
+          PUSH_IMAGE: "true"
+        run: bash scripts/20_build_and_push.sh
+      - name: Deploy to GKE
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          REGION: ${{ vars.GCP_REGION }}
+          GKE_CLUSTER: ${{ vars.GKE_CLUSTER }}
+          GKE_ZONE: ${{ vars.GKE_ZONE }}
           AR_REPO: apps
           TAG: ${{ github.sha }}
           NAMESPACE: prod
         run: |
-          gcloud container clusters get-credentials ${{ secrets.GKE_CLUSTER }} --zone ${{ secrets.GKE_ZONE }} --project ${{ secrets.GCP_PROJECT_ID }}
+          gcloud container clusters get-credentials "$GKE_CLUSTER" --zone "$GKE_ZONE" --project "$PROJECT_ID"
           bash scripts/30_deploy_k8s.sh

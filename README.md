@@ -1,4 +1,4 @@
-# 🌥️ GCP + GKE Production Blueprint
+# GCP + GKE Enterprise Deployment Reference
 
 ![Redaction Badge](https://img.shields.io/badge/REDACTED-no%20secrets%20or%20tenant%20data-2ea44f?style=for-the-badge)
 
@@ -6,25 +6,25 @@
 
 ---
 
-## 🔧 Project Summary
+## Project Summary
 
-A production-ready reference implementation for running containerised workloads on **Google Cloud Platform (GCP)** using **Google Kubernetes Engine (GKE)**, **Artifact Registry**, **Cloud Build / GitHub Actions**, **Secret Manager**, and **Cloud Operations**. It includes a battle-tested folder structure, runbooks, cutover/rollback plans, and security hardening notes — ready to `git init` and push.
+An enterprise GKE reference implementation for running containerised workloads on **Google Cloud Platform (GCP)** using **Google Kubernetes Engine (GKE)**, **Artifact Registry**, **Cloud Build / GitHub Actions**, **Secret Manager**, and **Cloud Operations**. It includes a project layout, runbooks, cutover and rollback plans, and security-hardening guidance, designed for enterprise deployment scenarios.
 
-### 🎯 Goals
+### Goals
 - Repeatable, auditable deployments
 - Explicit security boundaries (least-privilege IAM, no long‑lived creds)
 - Operational excellence (runbooks, SLOs, health checks)
 - Clean repo with zero sensitive data
 
-### 📦 Scope
+### Scope
 - Single or multi‑env (e.g., `dev`, `staging`, `prod`)
 - Stateless microservice sample (HTTP) with optional ingress
-- CI/CD to build, scan, and deploy images to GKE
+- Pull requests validate manifests and build locally; a gated manual workflow deploys to GKE.
 - Observability via Cloud Logging/Monitoring
 
 ---
 
-## 🗂️ Repository Structure
+## Repository Structure
 
 ```text
 .
@@ -53,12 +53,14 @@ A production-ready reference implementation for running containerised workloads 
 │       └── artifact-registry-lifecycle.json
 ├── .github/workflows/
 │   └── ci.yml
+├── tests/
+│   └── test_build_and_push.sh
 └── .gitignore
 ```
 
 ---
 
-## 🧭 Lifecycle Stages
+## Lifecycle Stages
 
 1. **Discover** → requirements, constraints, SLOs, compliance
 2. **Design** → architecture, networking, IAM, cluster baseline
@@ -73,13 +75,15 @@ A production-ready reference implementation for running containerised workloads 
 
 ---
 
-## 🗺️  Flow
+## Flow
 
 ```mermaid
 flowchart LR
-  Dev[Developer] -->|git push| CI[CI Pipeline]
-  CI -->|build & scan| AR[(Artifact Registry)]
-  CI -->|kubectl apply| GKE[(GKE Cluster)]
+  Dev[Developer] -->|pull request / main push| CI[CI Validation]
+  CI -->|lint, test, local build, scan| Runner[GitHub Runner]
+  Dispatch[Manual workflow dispatch on main] -->|required environment approval| Deploy[Deployment Job]
+  Deploy -->|WIF, image push| AR[(Artifact Registry)]
+  Deploy -->|kubectl apply| GKE[(GKE Cluster)]
   U[Users] -->|HTTPS| GLB[Cloud Load Balancer]
   GLB --> Ingress[Ingress / Gateway]
   Ingress --> SVC[Service]
@@ -90,7 +94,9 @@ flowchart LR
 
 ---
 
-## 🚀 Quick Start (safe placeholders)
+## Manual GCP quick start (may incur charges)
+
+> The commands below create GCP resources and may incur charges. They are not run by CI; review cloud costs and cleanup steps before use.
 
 ```bash
 # Authenticate
@@ -115,21 +121,28 @@ bash scripts/40_healthcheck.sh
 
 ---
 
-## 🧩 Example Use Case (replace with your own)
+## Example Use Case (replace with your own)
 
 “GCP-hosted containerised service on GKE with Cloud Build/GitHub Actions, Artifact Registry, and workload‑identity‑bound service accounts. Public ingress via HTTPS, private admin via IAP/VPN.”
 
 ---
 
-## ✅ Quality & Safety
+## Quality & Safety
 
 - All files are **redacted** and safe to publish.
-- Secrets must be provided through **Secret Manager** or your CI secrets store.
-- Images are vulnerability‑scanned before deployment.
-- Linting and policy checks are run by CI.
+- Runtime secrets belong in **Secret Manager**; PR and main-push checks use no GCP credentials.
+- CI validates shell scripts, GitHub Actions configuration, Kubernetes manifests, and image build controls.
+- CI builds the image locally, scans it for high and critical vulnerabilities, and scans repository history for secrets.
+- Cloud deployment is disabled by default; validation never pushes images or changes cloud resources.
 
 ---
 
-## 📜 License
+## CI and deployment controls
+
+Pull requests and pushes to `main` run validation without GCP credentials. Deployment is a separate `workflow_dispatch` job restricted to `main`. It requires explicit confirmation, approval by the protected `gcp-production` environment, and the repository variable `GCP_DEPLOYMENT_ENABLED=true`. Keep that variable unset until the environment has required reviewers and scoped Workload Identity Federation configuration. The deployment job uses no service-account key.
+
+---
+
+## License
 
 Choose an appropriate license for your organisation (e.g., Apache‑2.0). Omitted by default.

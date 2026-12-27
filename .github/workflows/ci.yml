@@ -95,7 +95,10 @@ jobs:
             | sha256sum --check
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
       - name: Scan working tree for secrets
-        run: '"$RUNNER_TEMP/gitleaks" dir . --redact=100 --no-banner'
+        run: |
+          mkdir "$RUNNER_TEMP/gitleaks-worktree"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/gitleaks-worktree"
+          "$RUNNER_TEMP/gitleaks" dir "$RUNNER_TEMP/gitleaks-worktree" --redact=100 --no-banner
       - name: Scan Git history for secrets
         run: '"$RUNNER_TEMP/gitleaks" git . --redact=100 --no-banner'
 

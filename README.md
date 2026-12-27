@@ -1,4 +1,4 @@
-# 🌥️ GCP + GKE Production Blueprint
+# GCP + GKE Production Blueprint
 
 ![Redaction Badge](https://img.shields.io/badge/REDACTED-no%20secrets%20or%20tenant%20data-2ea44f?style=for-the-badge)
 
@@ -6,17 +6,17 @@
 
 ---
 
-## 🔧 Project Summary
+## Project Summary
 
-A production-ready reference implementation for running containerised workloads on **Google Cloud Platform (GCP)** using **Google Kubernetes Engine (GKE)**, **Artifact Registry**, **Cloud Build / GitHub Actions**, **Secret Manager**, and **Cloud Operations**. It includes a battle-tested folder structure, runbooks, cutover/rollback plans, and security hardening notes — ready to `git init` and push.
+An enterprise GKE reference implementation for running containerised workloads on **Google Cloud Platform (GCP)** using **Google Kubernetes Engine (GKE)**, **Artifact Registry**, **Cloud Build / GitHub Actions**, **Secret Manager**, and **Cloud Operations**. It includes a project layout, runbooks, cutover and rollback plans, and security-hardening guidance, designed for enterprise deployment scenarios.
 
-### 🎯 Goals
+### Goals
 - Repeatable, auditable deployments
 - Explicit security boundaries (least-privilege IAM, no long‑lived creds)
 - Operational excellence (runbooks, SLOs, health checks)
 - Clean repo with zero sensitive data
 
-### 📦 Scope
+### Scope
 - Single or multi‑env (e.g., `dev`, `staging`, `prod`)
 - Stateless microservice sample (HTTP) with optional ingress
 - CI/CD to build, scan, and deploy images to GKE
@@ -24,7 +24,7 @@ A production-ready reference implementation for running containerised workloads 
 
 ---
 
-## 🗂️ Repository Structure
+## Repository Structure
 
 ```text
 .
@@ -58,7 +58,7 @@ A production-ready reference implementation for running containerised workloads 
 
 ---
 
-## 🧭 Lifecycle Stages
+## Lifecycle Stages
 
 1. **Discover** → requirements, constraints, SLOs, compliance
 2. **Design** → architecture, networking, IAM, cluster baseline
@@ -73,7 +73,7 @@ A production-ready reference implementation for running containerised workloads 
 
 ---
 
-## 🗺️  Flow
+## Flow
 
 ```mermaid
 flowchart LR
@@ -90,7 +90,7 @@ flowchart LR
 
 ---
 
-## 🚀 Quick Start (safe placeholders)
+## Quick Start (safe placeholders)
 
 ```bash
 # Authenticate
@@ -115,13 +115,13 @@ bash scripts/40_healthcheck.sh
 
 ---
 
-## 🧩 Example Use Case (replace with your own)
+## Example Use Case (replace with your own)
 
 “GCP-hosted containerised service on GKE with Cloud Build/GitHub Actions, Artifact Registry, and workload‑identity‑bound service accounts. Public ingress via HTTPS, private admin via IAP/VPN.”
 
 ---
 
-## ✅ Quality & Safety
+## Quality & Safety
 
 - All files are **redacted** and safe to publish.
 - Secrets must be provided through **Secret Manager** or your CI secrets store.
@@ -130,6 +130,6 @@ bash scripts/40_healthcheck.sh
 
 ---
 
-## 📜 License
+## License
 
 Choose an appropriate license for your organisation (e.g., Apache‑2.0). Omitted by default.

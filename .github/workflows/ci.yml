@@ -1,7 +1,7 @@
 ---
 name: ci
 
-on:
+"on":
   push:
     branches:
       - main
@@ -49,13 +49,15 @@ jobs:
           curl --fail --location --silent --show-error \
             https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
             --output "$RUNNER_TEMP/actionlint.tar.gz"
-          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" \
+            | sha256sum --check
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
 
           curl --fail --location --silent --show-error \
             https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz \
             --output "$RUNNER_TEMP/kubeconform.tar.gz"
-          echo "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  $RUNNER_TEMP/kubeconform.tar.gz" | sha256sum --check
+          echo "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  $RUNNER_TEMP/kubeconform.tar.gz" \
+            | sha256sum --check
           tar -xzf "$RUNNER_TEMP/kubeconform.tar.gz" -C "$RUNNER_TEMP" kubeconform
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Lint and parse shell scripts
@@ -63,9 +65,10 @@ jobs:
           shellcheck scripts/*.sh tests/*.sh
           bash -n scripts/*.sh tests/*.sh
       - name: Lint workflow and Kubernetes YAML
-        run: >-
-          yamllint --strict -d '{extends: default, rules: {line-length: {max: 120}}}'
-          .github/workflows/ci.yml k8s/*.yaml
+        run: |
+          yamllint --strict \
+            -d '{extends: default, rules: {line-length: {max: 120}}}' \
+            .github/workflows/ci.yml k8s/*.yaml
       - name: Validate GitHub Actions workflow
         run: actionlint .github/workflows/ci.yml
       - name: Validate Kubernetes schemas
@@ -75,7 +78,7 @@ jobs:
       - name: Build container locally without pushing
         run: bash scripts/20_build_and_push.sh
       - name: Scan local image dependencies
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
           scan-type: image
           image-ref: ${{ env.IMAGE_REF }}
@@ -88,7 +91,8 @@ jobs:
           curl --fail --location --silent --show-error \
             https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
             --output "$RUNNER_TEMP/gitleaks.tar.gz"
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" \
+            | sha256sum --check
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
       - name: Scan working tree for secrets
         run: '"$RUNNER_TEMP/gitleaks" dir . --redact=100 --no-banner'
@@ -122,8 +126,11 @@ jobs:
           GKE_CLUSTER: ${{ vars.GKE_CLUSTER }}
           GKE_ZONE: ${{ vars.GKE_ZONE }}
         run: |
-          if [[ -z "$GCP_PROJECT_ID" || -z "$GCP_REGION" || -z "$GCP_WIF_PROVIDER" || -z "$GCP_SERVICE_ACCOUNT" || -z "$GKE_CLUSTER" || -z "$GKE_ZONE" ]]; then
-            echo "::error::Configure the gcp-production environment variables and required reviewers before enabling deployment."
+          if [[ -z "$GCP_PROJECT_ID" || -z "$GCP_REGION" || \
+                -z "$GCP_WIF_PROVIDER" || -z "$GCP_SERVICE_ACCOUNT" || \
+                -z "$GKE_CLUSTER" || -z "$GKE_ZONE" ]]; then
+            echo "::error::Configure the gcp-production environment variables and required \
+              reviewers before enabling deployment."
             exit 1
           fi
       - name: Authenticate with Google Cloud through Workload Identity Federation

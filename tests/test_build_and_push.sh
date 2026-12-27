@@ -22,6 +22,7 @@ run_in_case() {
   (
     cd "$work_dir"
     env \
+      -u PUSH_IMAGE \
       "PATH=${TEST_DIR}/bin:${PATH}" \
       "DOCKER_CALL_LOG=${log_file}" \
       PROJECT_ID=ci-project \

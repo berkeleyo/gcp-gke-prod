@@ -18,10 +18,10 @@ BUILD_CONTEXT="$(mktemp -d)"
 trap 'rm -rf "$BUILD_CONTEXT"' EXIT
 
 cat > "$BUILD_CONTEXT/Dockerfile" <<'EOF'
-FROM gcr.io/distroless/base-debian12
+FROM gcr.io/distroless/static-debian12
 WORKDIR /app
 # Demo: tiny HTTP server with busybox
-COPY --from=busybox:latest /bin/busybox /bin/busybox
+COPY --from=busybox:stable-musl /bin/busybox /bin/busybox
 EXPOSE 8080
 CMD ["/bin/busybox","httpd","-f","-p","8080","-h","/app"]
 EOF

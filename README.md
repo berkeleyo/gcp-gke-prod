@@ -1,4 +1,4 @@
-# GCP + GKE Production Blueprint
+# GCP + GKE Enterprise Deployment Reference
 
 ![Redaction Badge](https://img.shields.io/badge/REDACTED-no%20secrets%20or%20tenant%20data-2ea44f?style=for-the-badge)
 
